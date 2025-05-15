@@ -4,3 +4,5 @@
 /samitrop
 *.dat
 *.hea
+*.txt
+.RECORDS
