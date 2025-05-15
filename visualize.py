@@ -13,38 +13,38 @@ print(f"Signal length: {signals.shape[0]} samples")
 print(f"Sampling rate: {fs} Hz")
 print(f"Duration: {signals.shape[0]/fs:.2f} seconds")
 
-# samples_to_plot = int(2 * fs)
-# time_axis = [i / fs for i in range(samples_to_plot)]
+samples_to_plot = int(2 * fs)
+time_axis = [i / fs for i in range(samples_to_plot)]
 
-# plt.figure(figsize=(12, 6))
-# for i in range(12):
-#     plt.plot(time_axis, signals[:samples_to_plot, i] + i * 1.5, label=record.sig_name[i])  # vertical offset for clarity
+plt.figure(figsize=(12, 6))
+for i in range(12):
+    plt.plot(time_axis, signals[:samples_to_plot, i] + i * 1.5, label=record.sig_name[i])  # vertical offset for clarity
 
-# plt.title(f"ECG Record: {record.record_name}")
-# plt.xlabel("Time (s)")
-# plt.ylabel("ECG Leads (offset)")
-# plt.legend(loc='upper right')
-# plt.grid(True)
-# plt.tight_layout()
-# plt.show()
-
-import numpy as np
-
-lead = 2
-# Lead II is typically index 1
-ecg_signal = signals[:, lead]
-n = len(ecg_signal)
-frequencies = np.fft.rfftfreq(n, d=1/fs)
-fft_magnitude = np.abs(np.fft.rfft(ecg_signal))
-
-plt.figure(figsize=(10, 4))
-plt.plot(frequencies, fft_magnitude)
-plt.title(f"Frequency Spectrum of Lead {record.sig_name[lead]}")
-plt.xlabel("Frequency (Hz)")
-plt.ylabel("Magnitude")
-plt.xlim(0, 100)  # ECG is mostly <50 Hz
+plt.title(f"ECG Record: {record.record_name}")
+plt.xlabel("Time (s)")
+plt.ylabel("ECG Leads (offset)")
+plt.legend(loc='upper right')
 plt.grid(True)
+plt.tight_layout()
 plt.show()
+
+# import numpy as np
+
+# lead = 2
+# # Lead II is typically index 1
+# ecg_signal = signals[:, lead]
+# n = len(ecg_signal)
+# frequencies = np.fft.rfftfreq(n, d=1/fs)
+# fft_magnitude = np.abs(np.fft.rfft(ecg_signal))
+
+# plt.figure(figsize=(10, 4))
+# plt.plot(frequencies, fft_magnitude)
+# plt.title(f"Frequency Spectrum of Lead {record.sig_name[lead]}")
+# plt.xlabel("Frequency (Hz)")
+# plt.ylabel("Magnitude")
+# plt.xlim(0, 100)  # ECG is mostly <50 Hz
+# plt.grid(True)
+# plt.show()
 
 
 # lead_index = 1

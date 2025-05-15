@@ -1,3 +1,6 @@
 *.csv
 *.hdf5
-/processed
+/code15
+/samitrop
+*.dat
+*.hea

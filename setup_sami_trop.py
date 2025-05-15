@@ -98,13 +98,13 @@ def fix_checksums(record, checksums=None):
         f.write(string)
 
 # Run script.
-def run(args):
+def run(signal_file, demographics_file, labels_file, signal_format='dat', output_path=None):
     # Load the patient demographic data.
     exam_ids = list()
     exam_id_to_age = dict()
     exam_id_to_sex = dict()
 
-    df = pd.read_csv(args.demographics_file)
+    df = pd.read_csv(demographics_file)
     for idx, row in df.iterrows():
         exam_id = row['exam_id']
         assert(is_integer(exam_id))
@@ -125,7 +125,7 @@ def run(args):
     # Load the Chagas labels.
     exam_id_to_chagas = dict()
 
-    df = pd.read_csv(args.labels_file)
+    df = pd.read_csv(labels_file)
     for idx, row in df.iterrows():
         exam_id = row['exam_id']
         assert(is_integer(exam_id))
@@ -149,11 +149,11 @@ def run(args):
     num_bits = 16
     fmt = str(num_bits)
 
-    os.makedirs(args.output_path, exist_ok=True)
+    os.makedirs(output_path, exist_ok=True)
 
     # Iterate over the input signal files.
     num_exam_ids = len(exam_ids)
-    with h5py.File(args.signal_file, 'r') as f:
+    with h5py.File(signal_file, 'r') as f:
         # Iterate over the exam IDs in each signal file.
         for i in range(num_exam_ids):
             exam_id = exam_ids[i]
@@ -171,18 +171,16 @@ def run(args):
             assert(num_leads == 12)
 
             # Remove zero padding at the start and end of the signals..
-            r = 0
-            while r < num_samples and np.all(physical_signals[r, :] == 0):
-                r += 1
+            target_length = 4096  # 10.24 seconds at 400 Hz
 
-            s = num_samples
-            while s > r and np.all(physical_signals[s-1, :] == 0):
-                s -= 1
+            # Truncate or pad signal to fixed length
+            num_samples, num_leads = physical_signals.shape
+            if num_samples > target_length:
+                physical_signals = physical_signals[:target_length, :]
+            elif num_samples < target_length:
+                pad_width = target_length - num_samples
+                physical_signals = np.pad(physical_signals, ((0, pad_width), (0, 0)), mode='constant')
 
-            if r >= s:
-                continue
-            else:
-                physical_signals = physical_signals[r:s, :]
 
             # Convert the signal to digital units; saturate the signal and represent NaNs as the lowest representable integer.
             digital_signals = gain * physical_signals
@@ -202,14 +200,22 @@ def run(args):
             record = str(exam_id)
             wfdb.wrsamp(record, fs=sampling_frequency, units=[units]*num_leads, sig_name=lead_names,
                         d_signal=digital_signals, fmt=[fmt]*num_leads, adc_gain=[gain]*num_leads, baseline=[baseline]*num_leads,
-                        write_dir=args.output_path, comments=comments)
+                        write_dir=output_path, comments=comments)
 
-            if args.signal_format in ('mat', '.mat'):
-                convert_dat_to_mat(record, write_dir=args.output_path)
+            if signal_format in ('mat', '.mat'):
+                convert_dat_to_mat(record, write_dir=output_path)
 
             # Recompute the checksums as needed.
             checksums = np.sum(digital_signals, axis=0, dtype=np.int16)
-            fix_checksums(os.path.join(args.output_path, record), checksums)
+            fix_checksums(os.path.join(output_path, record), checksums)
 
-if __name__=='__main__':
-    run(get_parser().parse_args(sys.argv[1:]))
+if __name__ == "__main__":
+    import sys
+    args = get_parser().parse_args(sys.argv[1:])
+    run(
+        signal_file=args.signal_file,
+        demographics_file=args.demographics_file,
+        labels_file=args.labels_file,
+        signal_format=args.signal_format,
+        output_path=args.output_path
+    )
