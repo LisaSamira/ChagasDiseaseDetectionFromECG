@@ -1,0 +1,8 @@
+*.csv
+*.hdf5
+/code15
+/samitrop
+*.dat
+*.hea
+*.txt
+.RECORDS
