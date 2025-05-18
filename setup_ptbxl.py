@@ -96,12 +96,16 @@ def fix_checksums(record, checksums=None):
         f.write(string)
 
 # Run script.
-def run(args):
-    # Load the demographic information.
-    df = pd.read_csv(args.ptbxl_database_file, index_col='ecg_id')
+def run(
+    ptbxl_database_file: str,
+    input_folder: str,
+    output_folder: str,
+    signal_format: str = 'dat'
+):    # Load the demographic information.
+    df = pd.read_csv(ptbxl_database_file, index_col='ecg_id')
 
     # Identify the header files.
-    records = find_records(args.input_folder)
+    records = find_records(input_folder)
 
     # Update the header files to include demographics data and copy the signal files unchanged.
     for record in records:
@@ -141,11 +145,11 @@ def run(args):
         source = 'PTB-XL'
 
         # Update the header file.
-        input_header_file = os.path.join(args.input_folder, record + '.hea')
-        output_header_file = os.path.join(args.output_folder, record + '.hea')
+        input_header_file = os.path.join(input_folder, record + '.hea')
+        output_header_file = os.path.join(output_folder, record + '.hea')
 
-        input_path = os.path.join(args.input_folder, record_path)
-        output_path = os.path.join(args.output_folder, record_path)
+        input_path = os.path.join(input_folder, record_path)
+        output_path = os.path.join(output_folder, record_path)
 
         os.makedirs(output_path, exist_ok=True)
 
@@ -169,22 +173,22 @@ def run(args):
             f.write(output_header)
 
         # Copy the signal files if the input and output folders are different.
-        if os.path.normpath(args.input_folder) != os.path.normpath(args.output_folder):
+        if os.path.normpath(input_folder) != os.path.normpath(output_folder):
             relative_path = os.path.split(record)[0]
 
             signal_files = get_signal_files(input_header_file)
             for signal_file in signal_files:
-                input_signal_file = os.path.join(args.input_folder, relative_path, signal_file)
-                output_signal_file = os.path.join(args.output_folder, relative_path, signal_file)
+                input_signal_file = os.path.join(input_folder, relative_path, signal_file)
+                output_signal_file = os.path.join(output_folder, relative_path, signal_file)
                 if os.path.isfile(input_signal_file):
                     shutil.copy2(input_signal_file, output_signal_file)
 
         # Convert data from .dat files to .mat files as requested.
-        if args.signal_format in ('mat', '.mat'):
-            convert_dat_to_mat(record, write_dir=args.output_folder)
+        if signal_format in ('mat', '.mat'):
+            convert_dat_to_mat(record, write_dir=output_folder)
 
         # Recompute the checksums as needed.
-        fix_checksums(os.path.join(args.output_folder, record))
+        fix_checksums(os.path.join(output_folder, record))
 
 if __name__=='__main__':
     run(get_parser().parse_args(sys.argv[1:]))
