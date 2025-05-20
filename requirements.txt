@@ -2,3 +2,4 @@ scipy
 matplotlib
 h5py
 wfdb
+PyWavelets
