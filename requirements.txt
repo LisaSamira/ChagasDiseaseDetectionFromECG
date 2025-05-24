@@ -3,3 +3,4 @@ matplotlib
 h5py
 wfdb
 PyWavelets
+scikit-image
