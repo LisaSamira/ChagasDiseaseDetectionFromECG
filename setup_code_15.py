@@ -101,6 +101,8 @@ def run(signal_files, demographics_file, labels_file, signal_format='dat', outpu
     # Load the patient demographic data.
     exam_id_to_age = dict()
     exam_id_to_sex = dict()
+    exam_id_to_patient_id = dict()
+
 
     df = pd.read_csv(demographics_file)
     for idx, row in df.iterrows():
@@ -118,6 +120,14 @@ def run(signal_files, demographics_file, labels_file, signal_format='dat', outpu
         is_male = sanitize_boolean_value(is_male)
         sex = 'Male' if is_male else 'Female' # This variable was encoding as a binary value.
         exam_id_to_sex[exam_id] = sex
+        
+        exam_id = row['exam_id']
+        raw_patient_id = str(row['patient_id'])
+        
+        source_prefix = 'CODE15'  # or 'INCART', 'GEORGIA', etc.
+        exam_id_to_patient_id[exam_id] = f"{source_prefix}_{str(row['patient_id']).zfill(6)}"
+        
+
 
     # Load the Chagas labels.
     exam_id_to_chagas = dict()
@@ -132,6 +142,10 @@ def run(signal_files, demographics_file, labels_file, signal_format='dat', outpu
         assert(is_boolean(chagas))
         chagas = sanitize_boolean_value(chagas)
         exam_id_to_chagas[exam_id] = bool(chagas)
+        
+        raw_patient_id = str(row['patient_id'])
+        source_prefix = 'CODE15'  # or 'INCART', 'GEORGIA', etc.
+        normalized_patient_id = f"{source_prefix}_{raw_patient_id.zfill(6)}"
 
     # Load and convert the signal data.
 
@@ -210,7 +224,17 @@ def run(signal_files, demographics_file, labels_file, signal_format='dat', outpu
                 sex = exam_id_to_sex[exam_id]
                 chagas = exam_id_to_chagas[exam_id]
                 source = 'CODE-15%'
-                comments = [f'Age: {age}', f'Sex: {sex}', f'Chagas label: {chagas}', f'Source: {source}']
+                normalized_patient_id = exam_id_to_patient_id[exam_id]
+
+                
+                comments = [
+                    f'Patient ID: {normalized_patient_id}',
+                    f'Exam ID: {exam_id}',
+                    f'Age: {age}',
+                    f'Sex: {sex}',
+                    f'Chagas label: {chagas}',
+                    f'Source: {source}'
+                ]
 
                 # Save the signal.
                 record = str(exam_id)

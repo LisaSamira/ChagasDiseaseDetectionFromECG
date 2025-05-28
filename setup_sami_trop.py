@@ -135,6 +135,7 @@ def run(signal_file, demographics_file, labels_file, signal_format='dat', output
         assert(is_boolean(chagas))
         chagas = sanitize_boolean_value(chagas)
         exam_id_to_chagas[exam_id] = bool(chagas)
+        
 
     # Load and convert the signal data.
 
@@ -189,13 +190,23 @@ def run(signal_file, demographics_file, labels_file, signal_format='dat', output
             digital_signals[~np.isfinite(digital_signals)] = -2**(num_bits-1)
             digital_signals = np.asarray(digital_signals, dtype=np.int32) # We need to promote from 16-bit integers due to an error in the Python WFDB library.
 
+            source_prefix = 'SAMITROP'  # or 'INCART', 'GEORGIA', etc.
+
             # Add the exam ID, the patient ID, age, sex, Chagas label, and data source.
             age = exam_id_to_age[exam_id]
             sex = exam_id_to_sex[exam_id]
             chagas = exam_id_to_chagas[exam_id]
-            source = 'SaMi-Trop'
-            comments = [f'Age: {age}', f'Sex: {sex}', f'Chagas label: {chagas}', f'Source: {source}']
+            normalized_patient_id = f"{source_prefix}_{str(exam_id).zfill(6)}"  # zero-pad for consistency
 
+            source = 'SaMi-Trop'
+            comments = [
+                f'Patient ID: {normalized_patient_id}',
+                f'Exam ID: {exam_id}',
+                f'Age: {age}',
+                f'Sex: {sex}',
+                f'Chagas label: {chagas}',
+                f'Source: {source}'
+            ]
             # Save the signal.
             record = str(exam_id)
             wfdb.wrsamp(record, fs=sampling_frequency, units=[units]*num_leads, sig_name=lead_names,

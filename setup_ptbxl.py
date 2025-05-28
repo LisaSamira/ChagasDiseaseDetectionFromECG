@@ -143,6 +143,11 @@ def run(
 
         # Specify the label.
         source = 'PTB-XL'
+        
+        exam_id = ecg_id
+        raw_patient_id = str(int(row['patient_id']))
+        source_prefix = 'PTBXL' 
+        normalized_patient_id = f"{source_prefix}_{raw_patient_id.zfill(6)}"
 
         # Update the header file.
         input_header_file = os.path.join(input_folder, record + '.hea')
@@ -161,11 +166,11 @@ def run(
         signal_lines = '\n'.join(l.strip() for l in lines[1:] \
             if l.strip() and not l.startswith('#')) + '\n'
         comment_lines = '\n'.join(l.strip() for l in lines[1:] \
-            if l.startswith('#') and not any((l.startswith(x) for x in ('# Age:', '# Sex:', '# Height:', '# Weight:', '# Chagas label:', '# Source:')))) + '\n'
+            if l.startswith('#') and not any((l.startswith(x) for x in ('# Age:', '# Sex:', '# Height:', '# Weight:', '# Chagas label:', '# Source:', '# Exam ID:', '# Patient ID:')))) + '\n'
 
         record_line = record_line.strip() + f' {time_string} {date_string} ' + '\n'
         signal_lines = signal_lines.strip() + '\n'
-        comment_lines = comment_lines.strip() + f'# Age: {age}\n# Sex: {sex}\n# Height: {height}\n# Weight: {weight}\n# Chagas label: {label}\n# Source: {source}\n'
+        comment_lines = comment_lines.strip() + f'# Age: {age}\n# Sex: {sex}\n# Height: {height}\n# Weight: {weight}\n# Chagas label: {label}\n# Source: {source}\n# Exam ID: {exam_id}\n# Patient ID: {normalized_patient_id}\n'
 
         output_header = record_line + signal_lines + comment_lines
 
