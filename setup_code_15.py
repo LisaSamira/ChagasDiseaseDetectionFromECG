@@ -103,7 +103,6 @@ def run(signal_files, demographics_file, labels_file, signal_format='dat', outpu
     exam_id_to_sex = dict()
     exam_id_to_patient_id = dict()
 
-
     df = pd.read_csv(demographics_file)
     for idx, row in df.iterrows():
         exam_id = row['exam_id']

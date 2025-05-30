@@ -4,3 +4,4 @@ h5py
 wfdb
 PyWavelets
 scikit-image
+torch
