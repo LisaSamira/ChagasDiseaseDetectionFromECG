@@ -65,9 +65,9 @@ class PTBXL_Dataset(Dataset):
                 # Extract label info from metadata if needed (example: sex)
                 ecg_id = int(os.path.basename(record_path).split('_')[0])
                 if ecg_id in self.metadata.index:
-                    label = self.metadata.loc[ecg_id, 'sex']  # example label usage
+                    label = False  # As written in PhysioNet Page
                 else:
-                    label = None
+                    raise ValueError(f"❌ Missing ecg_id {ecg_id} in metadata.")
                 self.labels.append(label)
                 
                 if ecg_id not in self.metadata.index:

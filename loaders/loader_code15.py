@@ -17,7 +17,7 @@ class Code15Dataset(Dataset):
         df_labels = pd.read_csv(labels_file)
         
         # Store the actual patient ID mapping
-# Correct patient ID mapping from file
+        # Correct patient ID mapping from file
         self.exam_id_to_patient_id = {
             int(row['exam_id']): f"CODE15_{str(row['patient_id']).zfill(6)}"
             for _, row in df_demo.iterrows()
