@@ -15,6 +15,15 @@ class Code15Dataset(Dataset):
 
         df_demo = pd.read_csv(demographics_file)
         df_labels = pd.read_csv(labels_file)
+        
+        # Store the actual patient ID mapping
+# Correct patient ID mapping from file
+        self.exam_id_to_patient_id = {
+            int(row['exam_id']): f"CODE15_{str(row['patient_id']).zfill(6)}"
+            for _, row in df_demo.iterrows()
+            if not pd.isnull(row['patient_id'])
+        }
+
 
         chagas_map = df_labels.set_index("exam_id")["chagas"].apply(sanitize_boolean_value).to_dict()
         age_map = df_demo.set_index("exam_id")["age"].to_dict()
@@ -93,7 +102,8 @@ class Code15Dataset(Dataset):
         filtered = process_single_signal(digital_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=self.fs)
 
-        patient_id = f"CODE15_{str(exam_id).zfill(6)}"
+        assert exam_id in self.exam_id_to_patient_id, f"❌ Missing patient_id for exam_id {exam_id}"
+        patient_id = self.exam_id_to_patient_id[exam_id]
         chagas_label = self.exam_id_to_chagas[exam_id]
 
         return {

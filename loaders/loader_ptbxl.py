@@ -28,6 +28,7 @@ class PTBXL_Dataset(Dataset):
     def __init__(self, ptbxl_database_file, data_folder):
         # Load metadata CSV
         self.metadata = pd.read_csv(ptbxl_database_file, index_col='ecg_id')
+        self.patient_ids = []
 
         # Find all record paths by looking for .hea files
         self.records = []
@@ -68,6 +69,14 @@ class PTBXL_Dataset(Dataset):
                 else:
                     label = None
                 self.labels.append(label)
+                
+                if ecg_id not in self.metadata.index:
+                    raise ValueError(f"❌ Missing ecg_id {ecg_id} in metadata.")
+
+                raw_patient_id = str(int(self.metadata.loc[ecg_id, 'patient_id']))
+                patient_id = f"PTBXL_{raw_patient_id.zfill(6)}"
+                self.patient_ids.append(patient_id)
+
 
             except Exception as e:
                 print(f"Error loading record {record_path}: {e}")
@@ -104,7 +113,7 @@ class PTBXL_Dataset(Dataset):
 
         # Get label
         chagas_label = self.labels[idx]
-        patient_id = f"PTXBL_{str(exam_id).zfill(6)}"
+        patient_id = self.patient_ids[idx]
 
         return {
             "scalogram": torch.tensor(scalogram, dtype=torch.float32),
