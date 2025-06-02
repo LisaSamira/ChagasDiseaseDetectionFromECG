@@ -5,3 +5,4 @@ wfdb
 PyWavelets
 scikit-image
 torch
+scikit-learn
