@@ -1,6 +1,7 @@
 from helper_code import is_integer, is_boolean, sanitize_boolean_value
 from processing.filtering import process_single_signal
 from processing.compute_wavelet import compute_multilead_cwt_mexh
+from processing.redim import downsample
 import torch
 from torch.utils.data import Dataset
 import h5py
@@ -79,12 +80,14 @@ class SamiTropDataset(Dataset):
 
         filtered = process_single_signal(digital_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=self.fs)
+        downsampled_scalogram=torch.stack([downsample(lead) for lead in scalogram])
+
 
         patient_id = f"SAMITROP_{str(exam_id).zfill(6)}"
         chagas_label = self.exam_id_to_chagas[exam_id]
 
         return {
-            "scalogram": torch.tensor(scalogram, dtype=torch.float32),
+            "scalogram": torch.tensor(downsampled_scalogram, dtype=torch.float32),
             "exam_id": exam_id,
             "patient_id": patient_id,
             "label": torch.tensor(int(chagas_label), dtype=torch.long),

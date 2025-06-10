@@ -6,6 +6,8 @@ from torch.utils.data import Dataset
 from helper_code import sanitize_boolean_value
 from processing.filtering import process_single_signal
 from processing.compute_wavelet import compute_multilead_cwt_mexh
+from processing.redim import downsample
+
 
 class Code15Dataset(Dataset):
     def __init__(self, signal_files, demographics_file, labels_file, fs=400, max_len=4096):
@@ -101,13 +103,15 @@ class Code15Dataset(Dataset):
 
         filtered = process_single_signal(digital_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=self.fs)
+        downsampled_scalogram=torch.stack([downsample(lead) for lead in scalogram])
+
 
         assert exam_id in self.exam_id_to_patient_id, f"❌ Missing patient_id for exam_id {exam_id}"
         patient_id = self.exam_id_to_patient_id[exam_id]
         chagas_label = self.exam_id_to_chagas[exam_id]
 
         return {
-            "scalogram": torch.tensor(scalogram, dtype=torch.float32),
+            "scalogram": torch.tensor(downsampled_scalogram, dtype=torch.float32),
             "exam_id": exam_id,
             "patient_id": patient_id,
             "label": torch.tensor(int(chagas_label), dtype=torch.long),

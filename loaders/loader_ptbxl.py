@@ -6,6 +6,7 @@ from scipy.signal import resample
 from torch.utils.data import Dataset
 from processing.filtering import process_single_signal
 from processing.compute_wavelet import compute_multilead_cwt_mexh
+from processing.redim import downsample
 import torch
 
 def pad_signal_to_4096(signal_400hz, target_length=4096):
@@ -110,13 +111,15 @@ class PTBXL_Dataset(Dataset):
         # Process signal
         filtered = process_single_signal(processed_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=400)
+        downsampled_scalogram=torch.stack([downsample(lead) for lead in scalogram])
+
 
         # Get label
         chagas_label = self.labels[idx]
         patient_id = self.patient_ids[idx]
 
         return {
-            "scalogram": torch.tensor(scalogram, dtype=torch.float32),
+            "scalogram": torch.tensor(downsampled_scalogram, dtype=torch.float32),
             "exam_id": exam_id,
             "patient_id": patient_id,
             "label": torch.tensor(int(chagas_label), dtype=torch.long),
