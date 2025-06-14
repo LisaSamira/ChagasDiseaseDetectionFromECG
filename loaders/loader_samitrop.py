@@ -1,4 +1,4 @@
-from helper_code import is_integer, is_boolean, sanitize_boolean_value
+from helper_code import sanitize_boolean_value
 from processing.filtering import process_single_signal
 from processing.compute_wavelet import compute_multilead_cwt_mexh
 from processing.redim import downsample
@@ -14,56 +14,69 @@ class SamiTropDataset(Dataset):
         self.signal_file = signal_file
         self.fs = fs
         self.max_len = max_len
-
-        self.exam_ids = []
-        self.exam_id_to_age = {}
-        self.exam_id_to_sex = {}
-        self.exam_id_to_chagas = {}
+        self.samples = []
 
         df_demo = pd.read_csv(demographics_file)
         df_labels = pd.read_csv(labels_file)
-
         chagas_map = df_labels.set_index("exam_id")["chagas"].apply(sanitize_boolean_value).to_dict()
 
-        self.exam_index_map = {}
-        for i, row in df_demo.iterrows():
-            exam_id = int(row["exam_id"])
-            self.exam_index_map[exam_id] = i  # Store index in HDF5
-            if exam_id not in chagas_map:
-                continue
+        total = 0
+        dropped = 0
 
+        with h5py.File(self.signal_file, 'r') as f:
+            for i, row in df_demo.iterrows():
+                exam_id = int(row["exam_id"])
+                total += 1
+                if exam_id not in chagas_map:
+                    continue
 
-            age = int(row["age"])
-            sex = "Male" if sanitize_boolean_value(row["is_male"]) else "Female"
-            chagas = bool(chagas_map[exam_id])
+                # Load and check signal
+                signal = np.array(f['tracings'][i], dtype=np.float32)
+                signal = self._pad_or_trim(signal)
 
-            self.exam_ids.append(exam_id)
-            self.exam_id_to_age[exam_id] = age
-            self.exam_id_to_sex[exam_id] = sex
-            self.exam_id_to_chagas[exam_id] = chagas
+                if any(np.all(signal[:, lead] == 0) for lead in range(signal.shape[1])):
+                    dropped += 1
+                    continue  # Drop this sample
+
+                # Keep valid sample
+                age = int(row["age"])
+                sex = "Male" if sanitize_boolean_value(row["is_male"]) else "Female"
+                chagas = bool(chagas_map[exam_id])
+                patient_id = f"SAMITROP_{str(exam_id).zfill(6)}"
+
+                self.samples.append({
+                    "exam_id": exam_id,
+                    "index": i,
+                    "age": age,
+                    "sex": sex,
+                    "label": chagas,
+                    "patient_id": patient_id
+                })
+
+        print(f"✅ Total samples: {total}")
+        print(f"⚠️ Dropped samples (zero-lead): {dropped}")
+        print(f"✅ Usable samples: {len(self.samples)}")
+
+    def _pad_or_trim(self, signal):
+        if signal.shape[0] > self.max_len:
+            return signal[:self.max_len, :]
+        elif signal.shape[0] < self.max_len:
+            pad = self.max_len - signal.shape[0]
+            return np.pad(signal, ((0, pad), (0, 0)), mode='constant')
+        return signal
 
     def __len__(self):
-        return len(self.exam_ids)
+        return len(self.samples)
 
     def __getitem__(self, idx):
-        exam_id = self.exam_ids[idx]
+        sample = self.samples[idx]
+        exam_id = sample["exam_id"]
+        exam_index = sample["index"]
 
-        # Get the index of the current exam_id in the HDF5 file
-        exam_index = self.exam_index_map[exam_id]
         with h5py.File(self.signal_file, 'r') as f:
             raw_signal = np.array(f['tracings'][exam_index], dtype=np.float32)
 
-        if np.all(raw_signal == 0):
-            print(f"⚠️ Warning: All-zero signal for exam_id {exam_id}")
-
-        if raw_signal.shape[0] > self.max_len:
-            raw_signal = raw_signal[:self.max_len, :]
-        elif raw_signal.shape[0] < self.max_len:
-            pad = self.max_len - raw_signal.shape[0]
-            raw_signal = np.pad(raw_signal, ((0, pad), (0, 0)), mode='constant')
-            
-        if np.all(raw_signal == 0):
-            print(f"⚠️ Warning: All-zero signal for exam_id {exam_id}")
+        raw_signal = self._pad_or_trim(raw_signal)
 
         gain = 1000
         num_bits = 16
@@ -71,25 +84,24 @@ class SamiTropDataset(Dataset):
         digital_signal = np.clip(digital_signal, -2**(num_bits-1)+1, 2**(num_bits-1)-1)
         digital_signal[~np.isfinite(digital_signal)] = -2**(num_bits-1)
         digital_signal = digital_signal.astype(np.int32)
-        
-        for i in range(digital_signal.shape[1]):
-            lead = digital_signal[:, i]
-            if np.all(lead == 0):
-                print(f"⚠️ Lead {i} is all-zero BEFORE filtering for exam_id {exam_id}")
-
 
         filtered = process_single_signal(digital_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=self.fs)
-        downsampled_scalogram=torch.stack([downsample(lead) for lead in scalogram])
-
-
-        patient_id = f"SAMITROP_{str(exam_id).zfill(6)}"
-        chagas_label = self.exam_id_to_chagas[exam_id]
+        scalogram = [torch.from_numpy(lead) if isinstance(lead, np.ndarray) else lead for lead in scalogram]
+        downsampled_scalogram = torch.stack([downsample(lead) for lead in scalogram])
 
         return {
-            "scalogram": torch.tensor(downsampled_scalogram, dtype=torch.float32),
+            "scalogram": downsampled_scalogram.float(),
             "exam_id": exam_id,
-            "patient_id": patient_id,
-            "label": torch.tensor(int(chagas_label), dtype=torch.long),
-            "raw_signal": digital_signal
+            "patient_id": sample["patient_id"],
+            "label": torch.tensor(int(sample["label"]), dtype=torch.long),
         }
+
+    def get_patient_ids(self):
+        return [sample["patient_id"] for sample in self.samples]
+
+    def get_labels(self):
+        return [sample["label"] for sample in self.samples]
+
+    def get_exam_ids(self):
+        return [sample["exam_id"] for sample in self.samples]

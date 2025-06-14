@@ -103,6 +103,7 @@ class Code15Dataset(Dataset):
 
         filtered = process_single_signal(digital_signal)
         scalogram = compute_multilead_cwt_mexh(exam_id, filtered, fs=self.fs)
+        scalogram = [torch.from_numpy(lead) if isinstance(lead, np.ndarray) else lead for lead in scalogram]
         downsampled_scalogram=torch.stack([downsample(lead) for lead in scalogram])
 
 
@@ -115,5 +116,4 @@ class Code15Dataset(Dataset):
             "exam_id": exam_id,
             "patient_id": patient_id,
             "label": torch.tensor(int(chagas_label), dtype=torch.long),
-            "raw_signal": digital_signal
         }
