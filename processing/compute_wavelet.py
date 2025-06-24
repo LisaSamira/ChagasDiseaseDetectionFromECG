@@ -11,7 +11,7 @@ def scale_to_frequency(scales, wavelet, dt):
     central_freq = pywt.central_frequency(wavelet)
     return central_freq / (scales * dt)
 
-def compute_multilead_cwt_mexh(exam_id,raw_signals, fs=400):
+def compute_multilead_cwt_mexh(exam_id,raw_signals, fs=150):
     """
     Compute the CWT scalogram for each of the 12 leads using the Mexican Hat wavelet.
 

@@ -7,23 +7,9 @@ from torch.utils.data import Dataset
 from processing.filtering import process_single_signal
 from processing.compute_wavelet import compute_multilead_cwt_mexh
 from processing.redim import downsample
+from processing.resamp_pad import resample_and_pad
 import torch
 
-def pad_signal_to_4096(signal_400hz, target_length=4096):
-    current_length = signal_400hz.shape[0]
-    if current_length >= target_length:
-        return signal_400hz[:target_length]
-    padding_needed = target_length - current_length
-    pad_array = np.zeros((padding_needed, signal_400hz.shape[1]))
-    padded_signal = np.vstack([signal_400hz, pad_array])
-    return padded_signal
-
-def resample_and_pad(signal, original_fs, target_fs=400, target_length=4096):
-    duration_original = signal.shape[0] / original_fs
-    samples_after_resample = int(duration_original * target_fs)
-    signal_400hz = resample(signal, samples_after_resample, axis=0)
-    signal_padded = pad_signal_to_4096(signal_400hz, target_length)
-    return signal_padded
 
 class PTBXL_Dataset(Dataset):
     def __init__(self, ptbxl_database_file, data_folder):
@@ -80,14 +66,17 @@ class PTBXL_Dataset(Dataset):
         record = wfdb.rdrecord(sample['record_path'])
         signal = record.p_signal
         fs = record.fs
-
-        processed_signal = resample_and_pad(signal, fs)
-        filtered = process_single_signal(processed_signal)
-        scalogram = compute_multilead_cwt_mexh(sample['ecg_id'], filtered, fs=400)
+        
+        signal = signal[:, [4, 6, 11]] #Taking three leads as per discussion 
+               
+        
+        filtered = process_single_signal(signal)
+        processed_signal = resample_and_pad(filtered, fs)
+        scalogram = compute_multilead_cwt_mexh(sample['ecg_id'], processed_signal, fs=150)
         scalogram = torch.stack([downsample(torch.from_numpy(lead)) for lead in scalogram])
 
         return {
-            "scalogram": scalogram.float(),
+            "scalogram": scalogram,
             "exam_id": sample['ecg_id'],
             "patient_id": sample['patient_id'],
             "label": torch.tensor(int(sample['label']), dtype=torch.long),

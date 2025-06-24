@@ -15,7 +15,7 @@ def apply_notch_filter(signal_in, samp_freq, notch_freq=50.0, quality_factor=30.
 
 
 def process_single_signal(raw_signal, exam_id=None):
-    fs = 400
+    fs = 150
     ecg = raw_signal
     n_leads = ecg.shape[1]
     filtered = []
