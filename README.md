@@ -1,11 +1,10 @@
-
----
-
 # 🧬 Chagas Disease Detection using Deep Learning
 
 This repository contains our work on detecting Chagas Disease from physiological signals using deep learning techniques. The project was structured to comply with the **PhysioNet Challenge submission requirements**, while also maintaining separate branches for flexible experimentation and model development.
 
 ---
+
+
 
 ## 📁 Repository Structure
 
