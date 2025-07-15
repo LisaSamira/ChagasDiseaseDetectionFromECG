@@ -24,6 +24,7 @@ import torch.optim as optim
 from tqdm import tqdm
 from torch.utils.data import TensorDataset, DataLoader, random_split
 from sklearn.metrics import precision_recall_curve
+from torch.utils.data import Dataset
 
 ################################################################################
 #
@@ -182,6 +183,42 @@ def make_scalogram(raw_signal, original_fs,target_fs=150):
         return downsampled_scalogram   
 
 
+class LazyScalogramDataset(Dataset):
+    def __init__(self, records, data_folder):
+        self.records = records
+        self.data_folder = data_folder
+
+    def __len__(self):
+        return len(self.records)
+
+    def __getitem__(self, idx):
+        record_name = self.records[idx]
+        record_path = os.path.join(self.data_folder, record_name)
+
+        source, signal = extract_features(record_path)
+        label = load_label(record_path)
+
+        if any(np.all(signal[:, lead] == 0) for lead in range(signal.shape[1])):
+            raise ValueError("Corrupted signal (all-zero channel)")
+
+        if source == "SaMi-Trop":
+            signal = _pad_or_trim(signal, max_len=4096)
+            scalogram = make_scalogram(signal, original_fs=400)
+
+        elif source == "PTB-XL":
+            signal = _pad_or_trim(signal, max_len=5120)
+            scalogram = make_scalogram(signal, original_fs=500)
+
+        elif source == "CODE-15%":
+            signal = _pad_or_trim(signal, max_len=4096)
+            scalogram = make_scalogram(signal, original_fs=400)
+
+        else:
+            raise ValueError(f"Unknown data source: {source}")
+
+        return scalogram, label
+
+
 class DepthwiseSeparableConv(nn.Module):
     def __init__(self, in_channels, out_channels, kernel_size=3, stride=1, padding=1):
         super(DepthwiseSeparableConv, self).__init__()
@@ -268,72 +305,30 @@ class MiniECGNetWithNormalConv(nn.Module):
 # Train your model.
 def train_model(data_folder, model_folder, verbose):
     # Find the data files.
+    # Find the data files.
     if verbose:
         print('Finding the Challenge data...')
 
     records = find_records(data_folder)
     num_records = len(records)
 
-
     if num_records == 0:
         raise FileNotFoundError('No data were provided.')
 
-    # Extract the features and labels from the data.
     if verbose:
-        print('Extracting features and labels from the data...')
+        print(f'Found {num_records} records.')
+        print('Creating lazy-loading dataset...')
 
-    # Iterate over the records to extract the features and labels.
-    features, labels = [], []
+    # Use Lazy Loading Dataset
+    dataset = LazyScalogramDataset(records, data_folder)
 
-    for i in range(num_records):
-        if verbose:
-            width = len(str(num_records))
-            print(f'- {i+1:>{width}}/{num_records}: {records[i]}...')
-
-        record_path = os.path.join(data_folder, records[i])
-        source, signal = extract_features(record_path)   # <‑‑ keeps your logic
-        label = load_label(record_path)
-        
-        print(source)
-        
-        if any(np.all(signal[:, lead] == 0) for lead in range(signal.shape[1])):
-                    continue 
-        
-        if source == "SaMi-Trop":
-            signal=_pad_or_trim(signal,max_len=4096)
-            scalogram = make_scalogram(signal, original_fs=400) 
-            features.append(scalogram)                   
-            labels.append(label)
-        
-        elif source == "PTB-XL":
-            signal=_pad_or_trim(signal,max_len=5120)
-            scalogram = make_scalogram(signal, original_fs=500)
-            features.append(scalogram)                   
-            labels.append(label)
-        
-        elif source == "CODE-15%":
-        
-            signal=_pad_or_trim(signal,max_len=4096)
-            scalogram = make_scalogram(signal, original_fs=400)
-            
-            features.append(scalogram)                   
-            labels.append(label)
-            
-        else:
-            print("Invalid source")
-
-    features = torch.stack(features)        # shape: (N, 3, H, T)
-    labels   = torch.tensor(labels).long()
-    
-    
-   # Split into train/val sets
-    dataset = TensorDataset(features, labels)
+    # Split into train/val sets
     val_size = int(0.2 * len(dataset))
     train_size = len(dataset) - val_size
     train_ds, val_ds = random_split(dataset, [train_size, val_size])
 
-    train_loader = DataLoader(train_ds, batch_size=32, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=32)
+    train_loader = DataLoader(train_ds, batch_size=32, shuffle=True, num_workers=4)
+    val_loader = DataLoader(val_ds, batch_size=32, num_workers=4)
 
     # Set device
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -343,11 +338,12 @@ def train_model(data_folder, model_folder, verbose):
     model = MiniECGNetWithNormalConv(2)
     model = model.to(device)
 
-    # Compute class weights
-    num_pos = (labels == 1).sum().item()
-    num_neg = (labels == 0).sum().item()
+    # Compute class weights (pass through once to estimate)
+    label_counts = [0, 0]
+    for _, label in train_ds:
+        label_counts[label] += 1
+    num_pos, num_neg = label_counts[1], label_counts[0]
     total = num_pos + num_neg
-
     weight_pos = total / (1 * num_pos)
     weight_neg = total / (5 * num_neg)
     class_weights = torch.tensor([weight_neg, weight_pos], dtype=torch.float).to(device)
@@ -366,7 +362,7 @@ def train_model(data_folder, model_folder, verbose):
     epochs_no_improve = 0
     early_stop = False
     model_dir = model_folder
-    os.makedirs(model_dir, exist_ok=True)  # Make sure the directory exists
+    os.makedirs(model_dir, exist_ok=True)
     best_model_path = os.path.join(model_dir, "best_model.pth")
 
     # ---------- TRAINING ----------
@@ -425,10 +421,10 @@ def train_model(data_folder, model_folder, verbose):
         scheduler.step()
 
         if val_acc > best_val_acc:
-                best_val_acc = val_acc
-                epochs_no_improve = 0
-                torch.save(model.state_dict(), best_model_path)
-                print(f"Validation accuracy improved. Saving model.")
+            best_val_acc = val_acc
+            epochs_no_improve = 0
+            torch.save(model.state_dict(), best_model_path)
+            print(f"Validation accuracy improved. Saving model.")
         else:
             epochs_no_improve += 1
             print(f"No improvement for {epochs_no_improve} epoch(s).")
@@ -438,7 +434,7 @@ def train_model(data_folder, model_folder, verbose):
                 early_stop = True
                 break
 
-        # LOAD BEST MODEL
+    # LOAD BEST MODEL
     model.load_state_dict(torch.load(best_model_path))
 
     # ---------- THRESHOLD SELECTION ----------
